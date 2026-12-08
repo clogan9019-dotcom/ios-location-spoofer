@@ -13,6 +13,22 @@ permissions:
 jobs:
   build:
     runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Unsigned IPA for Sideloadly / AltStore / Xcode-on-device. The build
+          # configuration requests no private entitlements, so the sideload
+          # tool's own signing identity and profile are all that is needed.
+          - config: Release
+            artifact: LocationSpoofer-sideload
+            label: unsigned (sideload)
+          # Ad-hoc + ldid signed with the private entitlements. Loads only under
+          # TrollStore (or a jailbreak), which is the only way those
+          # entitlements can exist on the binary.
+          - config: TrollStore
+            artifact: LocationSpoofer-trollstore
+            label: TrollStore / ldid (private entitlements)
 
     steps:
       - name: Checkout
@@ -34,7 +50,6 @@ jobs:
 
       - name: Select Xcode
         run: |
-          # macos-14 images ship with multiple Xcodes; pick any 16.x that exists.
           if [ -d /Applications/Xcode_16.2.app ]; then
             sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
           elif [ -d /Applications/Xcode_16.1.app ]; then
@@ -44,50 +59,29 @@ jobs:
           fi
           xcodebuild -version
 
-      - name: Install ldid (for ad-hoc signing with entitlements)
+      - name: Install ldid (TrollStore signing only)
+        if: matrix.config == 'TrollStore'
         run: |
-          # install_name_tool ships with Xcode Command Line Tools (already on PATH).
-          # Install ldid: try brew first, then fall back to a prebuilt binary,
-          # then fall back to building from source.
           set +e
           brew install ldid 2>&1 | tail -5
           set -e
           if command -v ldid >/dev/null 2>&1; then
-            echo "ldid installed via brew:"
             ldid -h 2>&1 | head -3
             exit 0
           fi
-          echo "Brew install didn't put ldid on PATH; fetching prebuilt binary."
           mkdir -p /tmp/ldid-bin
-          LDID_URL=""
           for url in \
             "https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_universal.zip" \
-            "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_universal.zip" \
-            "https://github.com/xerub/ldid/releases/download/v2.1.5/ldid"; do
-            echo "Trying $url"
-            if [[ "$url" == *.zip ]]; then
-              if curl -fsSL -o /tmp/ldid-bin/ldid.zip "$url" && unzip -o /tmp/ldid-bin/ldid.zip -d /tmp/ldid-bin >/dev/null 2>&1; then
-                chmod +x /tmp/ldid-bin/ldid 2>/dev/null || true
-                if [ -x /tmp/ldid-bin/ldid ]; then
-                  sudo cp /tmp/ldid-bin/ldid /usr/local/bin/ldid
-                  break
-                fi
-              fi
-            else
-              if curl -fsSL -o /tmp/ldid-bin/ldid "$url"; then
-                chmod +x /tmp/ldid-bin/ldid
+            "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_macosx_universal.zip"; do
+            if curl -fsSL -o /tmp/ldid-bin/ldid.zip "$url" && unzip -o /tmp/ldid-bin/ldid.zip -d /tmp/ldid-bin >/dev/null 2>&1; then
+              chmod +x /tmp/ldid-bin/ldid 2>/dev/null || true
+              if [ -x /tmp/ldid-bin/ldid ]; then
                 sudo cp /tmp/ldid-bin/ldid /usr/local/bin/ldid
                 break
               fi
             fi
           done
-          if ! command -v ldid >/dev/null 2>&1; then
-            echo "Could not install ldid; will fall back to codesign ad-hoc signing in the sign step."
-            echo "LDID_METHOD=codesign" >> $GITHUB_ENV
-          else
-            echo "ldid ready:"
-            ldid -h 2>&1 | head -3
-          fi
+          command -v ldid || (echo "ldid unavailable — TrollStore IPA cannot be signed" && exit 1)
 
       - name: Fix dylib install names (embed at @executable_path/Frameworks)
         run: |
@@ -103,7 +97,7 @@ jobs:
           xcodebuild archive \
             -project LocationSpoofer.xcodeproj \
             -scheme LocationSpoofer \
-            -configuration Release \
+            -configuration "${{ matrix.config }}" \
             -destination "generic/platform=iOS" \
             -archivePath "$RUNNER_TEMP/LocationSpoofer.xcarchive" \
             CODE_SIGN_IDENTITY="" \
@@ -113,17 +107,16 @@ jobs:
             DEVELOPMENT_TEAM="" \
             ENABLE_BITCODE=NO \
             LIBRARY_SEARCH_PATHS="$GITHUB_WORKSPACE/LocationSpoofer/lib" \
-            HEADER_SEARCH_PATHS="$GITHUB_WORKSPACE/LocationSpoofer/headers $GITHUB_WORKSPACE/LocationSpoofer/kexploit $GITHUB_WORKSPACE/LocationSpoofer/kexploit/pe $GITHUB_WORKSPACE/LocationSpoofer/kexploit/TaskRop" \
+            HEADER_SEARCH_PATHS="$GITHUB_WORKSPACE/LocationSpoofer/headers $GITHUB_WORKSPACE/LocationSpoofer/kexploit $GITHUB_WORKSPACE/LocationSpoofer/kexploit/pe $GITHUB_WORKSPACE/LocationSpoofer/kexploit/TaskRop $GITHUB_WORKSPACE/LocationSpoofer/RemoteServices" \
             CLANG_ENABLE_MODULES=YES
 
-
-      - name: Export and sign IPA
+      - name: Package IPA
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/ipa"
           APP_PATH=$(find "$RUNNER_TEMP/LocationSpoofer.xcarchive" -name "*.app" | head -1)
           if [ -z "$APP_PATH" ]; then
-            echo "No .app found in archive, listing archive contents:"
+            echo "No .app found in archive:"
             find "$RUNNER_TEMP/LocationSpoofer.xcarchive" -type f | head -40
             exit 1
           fi
@@ -131,7 +124,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -r "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
 
-          # Make sure embedded dylibs have correct install-name/load-commands for @executable_path/Frameworks
           FRAMEWORKS_DIR="$RUNNER_TEMP/ipa/Payload/LocationSpoofer.app/Frameworks"
           if [ -d "$FRAMEWORKS_DIR" ]; then
             for dylib in "$FRAMEWORKS_DIR"/*.dylib; do
@@ -140,42 +132,45 @@ jobs:
             done
           fi
 
-          BINARY="$RUNNER_TEMP/ipa/Payload/LocationSpoofer.app/LocationSpoofer"
+      - name: Sign for TrollStore (ldid + private entitlements)
+        if: matrix.config == 'TrollStore'
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/ipa/Payload/LocationSpoofer.app"
+          BINARY="$APP/LocationSpoofer"
           ENTITLEMENTS="$GITHUB_WORKSPACE/LocationSpoofer/LocationSpoofer.entitlements"
-          echo "Signing binary: $BINARY"
-          echo "Entitlements file: $ENTITLEMENTS"
-          ls -l "$ENTITLEMENTS"
-
-          # Sign embedded dylibs first (ad-hoc), then the main binary with entitlements.
-          if [ -d "$FRAMEWORKS_DIR" ]; then
-            for dylib in "$FRAMEWORKS_DIR"/*.dylib; do
-              echo "Ad-hoc signing dylib: $dylib"
-              if command -v ldid >/dev/null 2>&1; then
-                ldid -S "$dylib"
-              else
-                codesign --force --sign - --timestamp=none "$dylib"
-              fi
-            done
+          echo "Signing $BINARY with $ENTITLEMENTS"
+          if [ -d "$APP/Frameworks" ]; then
+            for dylib in "$APP/Frameworks"/*.dylib; do ldid -S "$dylib"; done
           fi
+          ldid -S"$ENTITLEMENTS" "$BINARY"
+          echo "--- entitlements actually on the binary ---"
+          ldid -e "$BINARY" || true
 
-          if command -v ldid >/dev/null 2>&1; then
-            echo "Using ldid to inject entitlements"
-            ldid -S"$ENTITLEMENTS" "$BINARY"
-          else
-            echo "Using codesign (ad-hoc) with entitlements"
-            # ldid-style .entitlements is an XML plist; codesign accepts it directly.
-            codesign --force --sign - --timestamp=none --entitlements "$ENTITLEMENTS" "$BINARY"
-            # Re-sign any app extension / framework bundles inside .app/PlugIns or Frameworks
-            find "$RUNNER_TEMP/ipa/Payload/LocationSpoofer.app" -name "*.appex" -o -name "*.framework" -o -name "*.dylib" 2>/dev/null | while read item; do
-              codesign --force --sign - --timestamp=none "$item" || true
-            done
-          fi
-          echo "Signing complete"
-
+      - name: Zip IPA
+        run: |
+          set -e
           cd "$RUNNER_TEMP/ipa"
-          zip -qr "$RUNNER_TEMP/LocationSpoofer.ipa" Payload
-          echo "IPA created successfully"
-          ls -lh "$RUNNER_TEMP/LocationSpoofer.ipa"
+          zip -qr "$RUNNER_TEMP/${{ matrix.artifact }}.ipa" Payload
+          ls -lh "$RUNNER_TEMP/${{ matrix.artifact }}.ipa"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/${{ matrix.artifact }}.ipa
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect IPAs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: LocationSpoofer-*
+          merge-multiple: true
+          path: dist
 
       - name: Publish IPA — Latest Build (main branch)
         if: github.ref == 'refs/heads/main'
@@ -185,25 +180,27 @@ jobs:
           name: Latest Build
           prerelease: true
           make_latest: false
-          files: ${{ runner.temp }}/LocationSpoofer.ipa
+          files: dist/*.ipa
           body: |
             Rolling build from the latest commit on `main`.
 
-            Built: ${{ env.BUILD_TIME }}
+            * `LocationSpoofer-sideload.ipa` — unsigned, no private entitlements. Install with Sideloadly, AltStore or Xcode-on-device using your own Apple ID.
+            * `LocationSpoofer-trollstore.ipa` — ad-hoc + ldid signed **with** the private entitlements (`platform-application`, `no-sandbox`). Installs only via TrollStore.
 
-            Unsigned IPA — sideload with Sideloadly, AltStore, or TrollStore.
+            Either way, location simulation needs a Developer Disk Image mounted once from Xcode. The app tells you when it is missing.
 
       - name: Publish IPA — Versioned Release (tag push)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: LocationSpoofer ${{ github.ref_name }}
-          files: ${{ runner.temp }}/LocationSpoofer.ipa
+          files: dist/*.ipa
           body: |
             ## LocationSpoofer ${{ github.ref_name }}
 
-            Unsigned IPA — sideload with Sideloadly, AltStore, or TrollStore.
+            * `LocationSpoofer-sideload.ipa` — unsigned, no private entitlements (Sideloadly / AltStore / Xcode-on-device).
+            * `LocationSpoofer-trollstore.ipa` — ldid signed with the private entitlements (TrollStore only).
 
-            No jailbreak required. Works on stock iOS.
+            Not a jailbreak-only project: the sideload build runs on a stock device. Location simulation still needs the Developer Disk Image mounted once from Xcode, because that is the only channel that makes CoreLocation accept a simulated fix.
           draft: false
           prerelease: false
