@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Sideload entitlements.
+
+	  Nothing here is a private or platform entitlement, so any ordinary Apple ID
+	  provisioning profile can carry it and Xcode can sign it. That is the whole
+	  point: this configuration is the one a real person can install with
+	  Sideloadly, AltStore or Xcode-on-device.
+
+	  The private entitlements the app would like (platform-application,
+	  com.apple.private.security.no-sandbox, persona-mgmt, proc_info-allow,
+	  tcc.allow) are NOT here. No profile will ever grant them, so requesting
+	  them only breaks signing. The kernel exploit performs its own sandbox
+	  escape (sbx_escape) instead of relying on a no-sandbox launch.
+
+	  These two are real, documentable developer entitlements. If codesign
+	  rejects them because your profile lacks the capability, delete both keys:
+	  the app still builds and runs, but the A18+ exploit path allocates 2-3 GB
+	  of wired memory and may be terminated without them.
+	-->
+	<key>com.apple.developer.kernel.increased-memory-limit</key>
+	<true/>
+	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
+	<true/>
+</dict>
+</plist>

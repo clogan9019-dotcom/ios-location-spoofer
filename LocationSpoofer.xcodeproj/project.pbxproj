@@ -55,6 +55,7 @@ BB0000000000000000000070 /* LogUploader.swift */ = {isa = PBXFileReference; last
 BB0000000000000000000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 BB0000000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 BB0000000000000000000006 /* LocationSpoofer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LocationSpoofer.entitlements; sourceTree = "<group>"; };
+BB0000000000000000000008 /* LocationSpoofer-Sideload.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "LocationSpoofer-Sideload.entitlements"; sourceTree = "<group>"; };
 BB0000000000000000000007 /* LocationSpoofer-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "LocationSpoofer-Bridging-Header.h"; sourceTree = "<group>"; };
 BB0000000000000000000010 /* darksword.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = darksword.m; sourceTree = "<group>"; };
 BB000000000000000000010H /* darksword.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = darksword.h; sourceTree = "<group>"; };
@@ -171,6 +172,7 @@ BB0000000000000000000051 /* CrashGuard.m */,
 BB0000000000000000000004 /* Assets.xcassets */,
 BB0000000000000000000005 /* Info.plist */,
 BB0000000000000000000006 /* LocationSpoofer.entitlements */,
+BB0000000000000000000008 /* LocationSpoofer-Sideload.entitlements */,
 BB00G0000000000000000010 /* kexploit */,
 BB00G0000000000000000040 /* headers */,
 BB00G0000000000000000050 /* lib */,
@@ -416,12 +418,33 @@ SWIFT_OPTIMIZATION_LEVEL = "-O";
 };
 name = Release;
 };
+BB00BC00000000000000TrollStore /* TrollStore */ = {
+isa = XCBuildConfiguration;
+buildSettings = {
+ALWAYS_SEARCH_USER_PATHS = NO;
+CLANG_ANALYZER_NONNULL = YES;
+CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+CLANG_ENABLE_MODULES = YES;
+CLANG_ENABLE_OBJC_ARC = YES;
+CLANG_ENABLE_OBJC_WEAK = YES;
+COPY_PHASE_STRIP = NO;
+DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+ENABLE_NS_ASSERTIONS = NO;
+GCC_C_LANGUAGE_STANDARD = gnu17;
+GCC_NO_COMMON_BLOCKS = YES;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+SDKROOT = iphoneos;
+SWIFT_COMPILATION_MODE = wholemodule;
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+};
+name = TrollStore;
+};
 BB00BT00000000000000Debug /* Debug */ = {
 isa = XCBuildConfiguration;
 buildSettings = {
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-CODE_SIGN_ENTITLEMENTS = LocationSpoofer/LocationSpoofer.entitlements;
+CODE_SIGN_ENTITLEMENTS = "LocationSpoofer/LocationSpoofer-Sideload.entitlements";
 CODE_SIGN_STYLE = Manual;
 CURRENT_PROJECT_VERSION = 1;
 GENERATE_INFOPLIST_FILE = NO;
@@ -475,7 +498,7 @@ isa = XCBuildConfiguration;
 buildSettings = {
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-CODE_SIGN_ENTITLEMENTS = LocationSpoofer/LocationSpoofer.entitlements;
+CODE_SIGN_ENTITLEMENTS = "LocationSpoofer/LocationSpoofer-Sideload.entitlements";
 CODE_SIGN_STYLE = Manual;
 CURRENT_PROJECT_VERSION = 1;
 GENERATE_INFOPLIST_FILE = NO;
@@ -524,6 +547,60 @@ USER_HEADER_SEARCH_PATHS = (
 };
 name = Release;
 };
+BB00BT00000000000000TrollStore /* TrollStore */ = {
+isa = XCBuildConfiguration;
+buildSettings = {
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+CODE_SIGN_ENTITLEMENTS = LocationSpoofer/LocationSpoofer.entitlements;
+CODE_SIGN_STYLE = Manual;
+CURRENT_PROJECT_VERSION = 1;
+GENERATE_INFOPLIST_FILE = NO;
+INFOPLIST_FILE = LocationSpoofer/Info.plist;
+IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+LD_RUNPATH_SEARCH_PATHS = (
+"$(inherited)",
+"@executable_path/Frameworks",
+);
+MARKETING_VERSION = 1.0;
+OTHER_LDFLAGS = (
+"$(inherited)",
+"-lc++",
+"-framework",
+CoreLocation,
+"-framework",
+MapKit,
+"-framework",
+UIKit,
+"-framework",
+Foundation,
+"-framework",
+IOSurface,
+"-framework",
+CoreFoundation,
+"-framework",
+Network,
+"-framework",
+Security,
+"-lcompression",
+"-lz",
+);
+PRODUCT_BUNDLE_IDENTIFIER = com.personal.locationspoofer;
+PRODUCT_NAME = "$(TARGET_NAME)";
+SDKROOT = iphoneos;
+SWIFT_OBJC_BRIDGING_HEADER = "LocationSpoofer/LocationSpoofer-Bridging-Header.h";
+SWIFT_VERSION = 5.0;
+TARGETED_DEVICE_FAMILY = 1;
+USER_HEADER_SEARCH_PATHS = (
+"$(SRCROOT)/LocationSpoofer",
+"$(SRCROOT)/LocationSpoofer/kexploit",
+"$(SRCROOT)/LocationSpoofer/kexploit/pe",
+"$(SRCROOT)/LocationSpoofer/kexploit/TaskRop",
+"$(SRCROOT)/LocationSpoofer/headers",
+);
+};
+name = TrollStore;
+};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -532,6 +609,7 @@ isa = XCConfigurationList;
 buildConfigurations = (
 BB00BC00000000000000Debug /* Debug */,
 BB00BC00000000000000Release /* Release */,
+BB00BC00000000000000TrollStore /* TrollStore */,
 );
 defaultConfigurationIsVisible = 0;
 defaultConfigurationName = Release;
@@ -541,6 +619,7 @@ isa = XCConfigurationList;
 buildConfigurations = (
 BB00BT00000000000000Debug /* Debug */,
 BB00BT00000000000000Release /* Release */,
+BB00BT00000000000000TrollStore /* TrollStore */,
 );
 defaultConfigurationIsVisible = 0;
 defaultConfigurationName = Release;
