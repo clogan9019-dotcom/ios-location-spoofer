@@ -41,6 +41,8 @@ BB0001000000000000000040 /* libgrabkernel2.dylib in Frameworks */ = {isa = PBXBu
 BB0001000000000000000041 /* libxpf.dylib in Frameworks */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000041 /* libxpf.dylib */; };
 BB0002000000000000000040 /* libgrabkernel2.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000040 /* libgrabkernel2.dylib */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 BB0002000000000000000041 /* libxpf.dylib in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000041 /* libxpf.dylib */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+BB00010000000000000000B1 /* RSDConnection.m in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000000R2 /* RSDConnection.m */; };
+BB00010000000000000000B2 /* RSDLocationClient.m in Sources */ = {isa = PBXBuildFile; fileRef = BB00000000000000000000R4 /* RSDLocationClient.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -107,6 +109,15 @@ BB000000000000000000060H /* FileLogger.h */ = {isa = PBXFileReference; lastKnown
 BB0000000000000000000050 /* FileLogger.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = FileLogger.m; sourceTree = "<group>"; };
 BB000000000000000000061H /* CrashGuard.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CrashGuard.h; sourceTree = "<group>"; };
 BB0000000000000000000051 /* CrashGuard.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CrashGuard.m; sourceTree = "<group>"; };
+BB00000000000000000000R1 /* RSDConnection.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RSDConnection.h; sourceTree = "<group>"; };
+BB00000000000000000000R2 /* RSDConnection.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RSDConnection.m; sourceTree = "<group>"; };
+BB00000000000000000000R3 /* RSDLocationClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = RSDLocationClient.h; sourceTree = "<group>"; };
+BB00000000000000000000R4 /* RSDLocationClient.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = RSDLocationClient.m; sourceTree = "<group>"; };
+BB00000000000000000000R5 /* TunnelProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TunnelProvider.h; sourceTree = "<group>"; };
+BB00000000000000000000R6 /* TunnelProvider.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = TunnelProvider.m; sourceTree = "<group>"; };
+BB00000000000000000000R7 /* LocalDevTunnel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LocalDevTunnel.entitlements; sourceTree = "<group>"; };
+BB00000000000000000000R8 /* LocalDevTunnel-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "LocalDevTunnel-Info.plist"; sourceTree = "<group>"; };
+BB00000000000000000000R9 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -176,6 +187,7 @@ BB0000000000000000000008 /* LocationSpoofer-Sideload.entitlements */,
 BB00G0000000000000000010 /* kexploit */,
 BB00G0000000000000000040 /* headers */,
 BB00G0000000000000000050 /* lib */,
+BB00G0000000000000000070 /* RemoteServices */,
 );
 path = LocationSpoofer;
 sourceTree = "<group>";
@@ -261,6 +273,30 @@ BB0000000000000000000041 /* libxpf.dylib */,
 );
 name = lib;
 path = lib;
+sourceTree = "<group>";
+};
+BB00G0000000000000000070 /* RemoteServices */ = {
+isa = PBXGroup;
+children = (
+BB00000000000000000000R9 /* README.md */,
+BB00000000000000000000R1 /* RSDConnection.h */,
+BB00000000000000000000R2 /* RSDConnection.m */,
+BB00000000000000000000R3 /* RSDLocationClient.h */,
+BB00000000000000000000R4 /* RSDLocationClient.m */,
+BB00G0000000000000000071 /* LocalDevTunnel */,
+);
+path = RemoteServices;
+sourceTree = "<group>";
+};
+BB00G0000000000000000071 /* LocalDevTunnel */ = {
+isa = PBXGroup;
+children = (
+BB00000000000000000000R5 /* TunnelProvider.h */,
+BB00000000000000000000R6 /* TunnelProvider.m */,
+BB00000000000000000000R7 /* LocalDevTunnel.entitlements */,
+BB00000000000000000000R8 /* LocalDevTunnel-Info.plist */,
+);
+path = LocalDevTunnel;
 sourceTree = "<group>";
 };
 /* End PBXGroup section */
@@ -362,6 +398,8 @@ BB0001000000000000000073 /* ddi_mount.m in Sources */,
 BB0001000000000000000074 /* DDIMountManager.swift in Sources */,
 BB0001000000000000000050 /* FileLogger.m in Sources */,
 BB0001000000000000000051 /* CrashGuard.m in Sources */,
+BB00010000000000000000B1 /* RSDConnection.m in Sources */,
+BB00010000000000000000B2 /* RSDLocationClient.m in Sources */,
 );
 runOnlyForDeploymentPostprocessing = 0;
 };

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Entitlements for the LocalDevTunnel app-extension target.
+
+	  Note what this means for distribution: com.apple.developer.networking
+	  .networkextension is not available to a personal (free) Apple ID. It needs
+	  a paid developer account, and `packet-tunnel-provider` is granted by Xcode
+	  for development; App Store distribution additionally needs the
+	  NetworkExtension entitlement request approved by Apple. Under TrollStore
+	  the extension can be signed with it directly.
+
+	  That is one more reason the Developer Disk Image route is the default: it
+	  needs no extension at all.
+	-->
+	<key>com.apple.developer.networking.networkextension</key>
+	<array>
+		<string>packet-tunnel-provider</string>
+	</array>
+	<!-- Shared configuration between the app and the extension. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.personal.locationspoofer</string>
+	</array>
+</dict>
+</plist>
