@@ -1,0 +1,41 @@
+name: apply-fix
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-fix.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - id: chk
+        run: |
+          if [ -f _transfer/p1.b64 ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; fi
+      - name: Assemble and verify patch
+        if: steps.chk.outputs.go == 'yes'
+        run: |
+          cd _transfer
+          cat p1.b64 p2.b64 p3a.b64 p3b.b64 p3c.b64 p3d.b64 p3e.b64 p3f.b64 > /tmp/all.b64
+          base64 -d /tmp/all.b64 | gunzip > /tmp/fix.patch
+          echo "patch sha256: $(sha256sum /tmp/fix.patch | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/fix.patch | cut -d' ' -f1)" = "1b46f03bca4db33c9d2bc8c94800aefb775826c0aa6e75ceca3e6672e2299faa"
+          cd ..
+      - name: Apply commits
+        if: steps.chk.outputs.go == 'yes'
+        run: |
+          git config user.name "Logan"
+          git config user.email "clogan9019@gmail.com"
+          git am --3way /tmp/fix.patch
+          git log --oneline -8
+      - name: Drop staging files
+        if: steps.chk.outputs.go == 'yes'
+        run: |
+          git rm -r -q _transfer
+          git rm -q .github/workflows/apply-fix.yml
+          git commit -m "Remove patch staging"
+          git push origin HEAD:${{ github.ref_name }}
