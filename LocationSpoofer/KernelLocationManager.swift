@@ -185,6 +185,20 @@ final class KernelLocationManager: NSObject, ObservableObject {
 
             let ret = ds_run_safe()
 
+            // No offset table for this iOS build: a refusal, not a crash, and it
+            // carries a precise reason that must reach the user.
+            if ret == KEXPLOIT_UNSUPPORTED_IOS {
+                let err = String(cString: offsets_init_error())
+                self.flog("UNSUPPORTED: \(err)")
+                filelog_flush()
+                LogUploader.shared.uploadLog()
+                DispatchQueue.main.async {
+                    self.isRunning = false; self.exploitError = err
+                    self.status = "Unsupported iOS build"; self.progress = 0
+                }
+                completion?(false); return
+            }
+
             if ret < 0 {
                 let sigName = String(cString: ds_run_safe_signal_name())
                 let err = "Exploit crashed — caught \(sigName)"

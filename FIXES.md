@@ -1,5 +1,25 @@
 # Fixes applied
 
+> **Status note (spoof rework branch).** Everything below is a record of the
+> earlier "make it compile" pass. Several items describe the spoof flow that has
+> since been **removed**, because it could not work: items 15, 17 and 18 concern
+> the `com.apple.locationd.plist` write, the `locationd` memory patch and the
+> `RemoteCall` reload. `locationd` has no simulation preference, its current fix
+> is not a bare coordinate pair, and killing it discards any patch — so the app
+> no longer does any of that. It now drives
+> `com.apple.dt.simulatelocation` only. See [`README.md`](README.md) for the
+> current mechanism, preconditions and build configurations.
+>
+> Two corrected claims from that pass:
+>
+> * `t1sz_boot` does **not** default to `0x19` on A14/A15 under iOS 18.
+>   `offsets.m` derives it from the observed virtual-address width and, when
+>   that is unusable, falls back to **`0x11`** (`darksword.m`, `pe()`), regardless
+>   of chip. `0x19` is only the A12/A13 override offered as a Settings preset.
+> * Supported range is **iOS 17.0 – 26.0.x**, not "15.0 – 17.x". `offsets_init()`
+>   now returns an error for anything outside that instead of calling
+>   `exit(EXIT_FAILURE)`, so the app shows the reason rather than vanishing.
+
 The project was fixed to compile and run cleanly. Issues resolved:
 
 ## Build configuration
@@ -28,5 +48,5 @@ The project was fixed to compile and run cleanly. Issues resolved:
 
 ## Notes on remaining behavior
 - The kernel exploit itself (Darksword) is device/iOS-version-specific (17.0–26.0.x, arm64). The code is left untouched; no amount of "fixing" in a Linux sandbox can validate exploit stability, but it now compiles, its dylibs are signed/relocated, and the Swift/ObjC bridge is consistent.
-- For A14/A15 devices on iOS 18, t1sz_boot defaults to 0x19 in offsets.m; the existing preset table in `SettingsView` already offers that chip preset.
+- `t1sz_boot` is derived from the observed VA width at exploit time and falls back to `0x11` (not `0x19`) on A14 and newer, including A14/A15 on iOS 18. `0x19` remains available only as a manual A12/A13 preset in `SettingsView`.
 - ChOma headers are included in-tree so the workflow "Fetch ChOma headers" step is now idempotent (still runs on CI but no longer required for a fresh clone to build locally).
