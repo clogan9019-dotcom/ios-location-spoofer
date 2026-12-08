@@ -588,7 +588,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Developer Disk Image")
                 } footer: {
-                    Text("On iOS 17+ the Developer Disk Image is personalized per-device and can only be mounted by Xcode (not from a sideloaded app). Location spoofing still works without it via Darksword kernel R/W (VFS plist + heap-patch + RemoteCall). The StikDebug com.apple.dt.simulatelocation path will activate automatically if you've already mounted the DDI via Xcode.")
+                    Text("The Developer Disk Image registers com.apple.dt.simulatelocation, and that service is the only thing that makes CoreLocation accept a simulated position — no preference or memory write replaces it. On iOS 17+ the image is personalised per device, so it has to be mounted once from Xcode over USB. It then stays mounted until the device restarts.")
                         .font(.caption)
                 }
                 .onAppear { ddiManager.checkStatus() }

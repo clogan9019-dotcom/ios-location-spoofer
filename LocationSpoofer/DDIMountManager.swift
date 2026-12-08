@@ -6,11 +6,12 @@
 //
 //  NOTE: iOS 17+ "Personalized" DDIs require device-specific signing against
 //  Apple's TSS server (BuildManifest + trustcache + per-device nonce + IM4M
-//  payload) — they CANNOT be mounted from a static Image.dmg alone. The only
-//  way to get com.apple.dt.simulatelocation on iOS 17+ without a host Mac is
-//  to have the image mounted already (e.g. by Xcode). The Darksword krw
-//  path (VFS plist + heap patch + RemoteCall) is what works on every iOS
-//  version regardless of DDI state, so that is our primary spoof method.
+//  payload) — they CANNOT be mounted from a static Image.dmg alone, and not
+//  from a sideloaded app. That is why the image has to come from Xcode once.
+//
+//  There is no fallback. com.apple.dt.simulatelocation is the only channel that
+//  makes locationd serve a simulated fix, so when the image is missing this
+//  manager reports that instead of claiming something else will work.
 //
 //  This manager still exposes a check + a "try mount" button for users
 //  who are on iOS 16 or earlier (where the old DDI + signature works), and
@@ -91,7 +92,7 @@ final class DDIMountManager: ObservableObject {
                     self.statusMessage = "DDI mounted — com.apple.dt.simulatelocation available"
                 } else if ProcessInfo.processInfo.isIOS17OrLater {
                     self.ddiStatus     = .personalizationRequired
-                    self.statusMessage = "iOS 17+ requires a personalized DDI (mount once via Xcode). Spoof works via Darksword krw without it."
+                    self.statusMessage = "Not mounted. iOS 17+ needs a personalized image, so mount it once from Xcode over USB. Spoofing cannot work until it is mounted."
                 } else {
                     self.ddiStatus     = .notMounted
                     self.statusMessage = "DDI not mounted"
