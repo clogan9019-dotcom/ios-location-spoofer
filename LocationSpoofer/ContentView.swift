@@ -386,6 +386,12 @@ struct ToolsView: View {
 
                 Spacer()
 
+                if let problem = kernelManager.simulationProblem {
+                    simulationProblemCard(problem)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 10)
+                }
+
                 bottomCard
                     .padding(.horizontal, 16)
                     .padding(.bottom, 20)
@@ -469,6 +475,9 @@ struct ToolsView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(kernelManager.isConnected ? .green : .secondary)
                         .lineLimit(2)
+                    Text("Channel: \(kernelManager.simulationChannel)")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
                 }
                 Spacer()
                 Toggle("", isOn: Binding(
@@ -491,6 +500,38 @@ struct ToolsView: View {
         .padding(18)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
+    }
+
+    /// Shown whenever the app is not spoofing. Holds the exact reason and the
+    /// fix, so a failed spoof is never silent.
+    private func simulationProblemCard(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+                Text("Not spoofing")
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button {
+                    kernelManager.simulationProblem = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(.secondary)
+                }
+            }
+            ScrollView {
+                Text(message)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 160)
+        }
+        .padding(14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.orange.opacity(0.35)))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
     }
 
     private func selectSearchResult(_ result: SearchResult) {

@@ -14,6 +14,13 @@ final class KernelLocationManager: NSObject, ObservableObject {
     @Published var isRunning: Bool       = false
     @Published var exploitReady: Bool    = false
     @Published var exploitError: String? = nil
+
+    /// Non-nil when location simulation cannot run. Holds a user-facing
+    /// explanation of which precondition is missing and how to fix it.
+    @Published var simulationProblem: String? = nil
+    /// The channel currently feeding locationd, or "None".
+    @Published var simulationChannel: String = "None"
+
     @Published var t1szBootDisplay: String = "Auto"
     @Published var logFilePath: String   = ""
 
@@ -317,19 +324,18 @@ final class KernelLocationManager: NSObject, ObservableObject {
     }
 
     func disconnect() {
-        flog("disconnect: clearing spoof")
+        flog("disconnect: stopping simulation")
         stopSpoofTimer()
 
-        let simClearRet = simlocation_clear()
-        flog("disconnect: simlocation_clear() = \(simClearRet)")
+        let ret = simlocation_clear()
+        flog("disconnect: simlocation_clear() = \(ret) (\(String(cString: simlocation_result_name(ret))))")
 
         LogUploader.shared.stopAutoUpload()
         didActivateSpoof = false
 
-        writeSpoofPlist(lat: 0, lon: 0, enabled: false)
-        restartLocationd(reason: "disconnect — restoring real GPS")
-
         isConnected = false
+        simulationChannel = "None"
+        simulationProblem = nil
         status = "Disconnected"
         UserDefaults.standard.set(false, forKey: kWasConnected)
         filelog_flush()
@@ -351,39 +357,27 @@ final class KernelLocationManager: NSObject, ObservableObject {
             self.timerTickCount += 1
             let tick = self.timerTickCount
 
-            if simlocation_is_active() != 0 {
-                let simRet = simlocation_set(self.spoofLat, self.spoofLon)
-                filelog(String(format: "[tick %d] simlocation_set=%.6f,%.6f ret=%d (%@)",
-                               tick, self.spoofLat, self.spoofLon, simRet,
-                               simRet == 0 ? "OK" : "session dead"))
-                if simRet == 0 { return }
+            // Re-assert the simulated fix. locationd keeps serving the last fix
+            // it was given, so this is a keep-alive and drift correction.
+            let ret = simlocation_set(self.spoofLat, self.spoofLon)
+            if ret == SIMLOC_OK {
+                if tick % 20 == 1 {
+                    filelog(String(format: "[tick %d] simulation alive (%.6f, %.6f)",
+                                   tick, self.spoofLat, self.spoofLon))
+                }
+                return
             }
 
-            filelog(String(format: "[tick %d] writing plist lat=%.6f lon=%.6f",
-                           tick, self.spoofLat, self.spoofLon))
-            let writeOk = self.writeSpoofPlist(lat: self.spoofLat, lon: self.spoofLon, enabled: true)
-            guard writeOk else { return }
-            self.writeSpoofViaCFPrefs(lat: self.spoofLat, lon: self.spoofLon, enabled: true)
+            // The session dropped. Try exactly one clean reconnect, then report
+            // the real reason instead of silently pretending to still spoof.
+            filelog(String(format: "[tick %d] simlocation_set=%d (%@) — reconnecting",
+                           tick, ret, String(cString: simlocation_result_name(ret))))
+            _ = simlocation_clear()
+            if simlocation_set(self.spoofLat, self.spoofLon) == SIMLOC_OK { return }
 
-            let rcRet = rc_locationd_reload_plist()
-            if rcRet == 0 { return }
-
-            let notifyRet = notify_locationd_direct()
-            if notifyRet == 0 { return }
-
-            let now = Date()
-            let elapsed = now.timeIntervalSince(self.lastTimerRestart)
-            guard elapsed > self.kTimerRestartInterval else { return }
-            self.lastTimerRestart = now
-
-            let flushRet = flush_cfprefsd_and_signal_locationd()
-            if flushRet == 0 { return }
-
-            let preProc = procbyname("locationd")
-            let prePid  = preProc != 0 ? pid_t(bitPattern: UInt32(ds_kread32(preProc + UInt64(off_proc_p_pid)))) : 0
-            filelog(String(format: "[tick %d] restarting locationd (PID %d)", tick, prePid))
-            self.restartLocationd(reason: "tick \(tick)")
-            Thread.sleep(forTimeInterval: 3.0)
+            let reason = String(cString: simlocation_last_error())
+            filelog(String(format: "[tick %d] reconnect failed: %@", tick, reason))
+            self.failSimulation(reason: reason)
         }
         timer.resume()
         spoofTimer = timer
@@ -397,142 +391,133 @@ final class KernelLocationManager: NSObject, ObservableObject {
 
     // MARK: - Core spoof activation
 
+    /// Push the target coordinates to locationd.
+    ///
+    /// This is the only thing the app does to change the reported position. It
+    /// drives `com.apple.dt.simulatelocation`, the same service Xcode and
+    /// idevicesetlocation use, because that is the only mechanism that makes
+    /// CoreLocation serve a fix which is not the real one.
+    ///
+    /// Deliberately absent, and not to be reintroduced:
+    ///   • writing com.apple.locationd.plist — no such simulation preference
+    ///     exists, and overwriting it destroys the user's real settings;
+    ///   • scanning locationd's memory for coordinate-shaped doubles — it
+    ///     corrupts unrelated state and is discarded on the next update;
+    ///   • killing locationd — destroys whatever was patched and degrades real
+    ///     tracking for everything else on the device.
     private func activateSpoof(lat: Double, lon: Double) {
         flog(String(format: "activateSpoof: %.5f, %.5f", lat, lon))
 
-        // If simlocation service is already up (e.g. DDI mounted via Xcode),
-        // send the binary payload straight through lockdownd. We don't try to
-        // download/mount the DDI ourselves — iOS 17+ requires device-specific
-        // TSS signing.
-        let simAlreadyUp = (simlocation_is_active() != 0) || (procbyname("DTServiceHub") != 0)
-        if simAlreadyUp {
-            let simRet = simlocation_set(lat, lon)
-            flog(String(format: "activateSpoof: simlocation_set()=%d (DTServiceHub present)", simRet))
-            if simRet == 0 {
-                if !didActivateSpoof { Thread.sleep(forTimeInterval: 0.3) }
-                didActivateSpoof = true
-                startSpoofTimer()
-                DispatchQueue.main.async {
-                    self.isConnected = true
-                    self.status = String(format: "Spoofing %.5f, %.5f (sim-svc)", lat, lon)
-                }
-                filelog_flush()
-                LogUploader.shared.uploadLog()
-                return
-            }
-        }
+        guard exploitReady, ds_is_ready() else {
+            failActivation("""
+            Kernel access is not ready, so the app cannot reach lockdownd from inside its sandbox.
 
-        flog("activateSpoof: using Darksword VFS+heap-patch+RC path")
-
-        // Step 2 (README): write plist (VFS if available, else direct disk write)
-        let writeOk = writeSpoofPlist(lat: lat, lon: lon, enabled: true)
-        if !writeOk {
-            flog("activateSpoof: plist write failed")
-            LogUploader.shared.uploadLog()
+            Run the exploit on the Exploit tab first, then try the spoof again.
+            """)
             return
         }
-        writeSpoofViaCFPrefs(lat: lat, lon: lon, enabled: true)
 
-        // Step 3 (README): in-memory heap patch of locationd's coordinate pairs
-        flog("activateSpoof: patching locationd memory")
-        let patched = locationd_patch_coordinates(lat, lon)
-        flog("activateSpoof: patched \(patched) pair(s)")
+        let probe = probeSimulationChannel()
+        flog(String(format: "activateSpoof: lockdown=%d DTServiceHub=%d DDI=%d kernel=%d",
+                    probe.lockdown_reachable, probe.dservicehub_running,
+                    probe.ddi_mounted, probe.kernel_ready))
 
-        // Step 4 (README): RemoteCall inside locationd to post prefsChanged
-        flog("activateSpoof: RemoteCall post notification inside locationd")
-        let rcRet = rc_locationd_reload_plist()
-        if rcRet == 0 {
-            flog("activateSpoof: RC reload OK")
-            if !didActivateSpoof { Thread.sleep(forTimeInterval: 0.5) }
-        } else {
-            flog("activateSpoof: RC failed (\(rcRet)) — flushing cfprefsd")
-            let flushRet = flush_cfprefsd_and_signal_locationd()
-            if flushRet != 0 {
-                flog("activateSpoof: cfprefsd flush failed — restarting locationd")
-                restartLocationd(reason: "activateSpoof")
-                Thread.sleep(forTimeInterval: 3.0)
+        let ret = simlocation_set(lat, lon)
+        if ret == SIMLOC_OK {
+            didActivateSpoof = true
+            startSpoofTimer()
+            DispatchQueue.main.async {
+                self.simulationChannel = "com.apple.dt.simulatelocation"
+                self.simulationProblem = nil
+                self.isConnected = true
+                self.status = String(format: "Spoofing %.5f, %.5f", lat, lon)
             }
+            flog("activateSpoof: session open — locationd is being fed a simulated fix")
+            filelog_flush()
+            return
         }
 
-        didActivateSpoof = true
-        startSpoofTimer()
+        let reason = String(cString: simlocation_last_error())
+        flog(String(format: "activateSpoof: simlocation_set failed %d (%@)",
+                    ret, String(cString: simlocation_result_name(ret))))
+        failActivation(reason + "\n\n" + advice(for: ret, probe: probe))
+    }
+
+    /// Called when a live session dies. Reports it instead of coasting.
+    private func failSimulation(reason: String) {
+        stopSpoofTimer()
+        didActivateSpoof = false
         DispatchQueue.main.async {
-            self.isConnected = true
-            self.status = String(format: "Spoofing %.5f, %.5f", lat, lon)
+            self.isConnected = false
+            self.simulationChannel = "None"
+            self.status = "Simulation stopped"
+            self.simulationProblem = reason
+        }
+        flog("simulation stopped: \(reason)")
+        filelog_flush()
+        LogUploader.shared.uploadLog()
+    }
+
+    /// Called when the spoof never started. Never leaves a stale "connected".
+    private func failActivation(_ message: String) {
+        stopSpoofTimer()
+        didActivateSpoof = false
+        DispatchQueue.main.async {
+            self.isConnected = false
+            self.simulationChannel = "None"
+            self.status = "Not spoofing"
+            self.simulationProblem = message
         }
         filelog_flush()
         LogUploader.shared.uploadLog()
     }
 
-    @discardableResult
-    private func writeSpoofViaCFPrefs(lat: Double, lon: Double, enabled: Bool) -> Bool {
-        let domain = "com.apple.locationd" as CFString
-        let user   = kCFPreferencesCurrentUser
-        let host   = kCFPreferencesCurrentHost
-        CFPreferencesSetValue("SimulationEnabled" as CFString,
-                              NSNumber(value: enabled), domain, user, host)
-        CFPreferencesSetValue("LocationSimulatorEnabled" as CFString,
-                              NSNumber(value: enabled), domain, user, host)
-        CFPreferencesSetValue("SimulatedLatitude" as CFString,
-                              enabled ? NSNumber(value: lat) : nil, domain, user, host)
-        CFPreferencesSetValue("SimulatedLongitude" as CFString,
-                              enabled ? NSNumber(value: lon) : nil, domain, user, host)
-        let synced = CFPreferencesSynchronize(domain, user, host)
-        flog(String(format: "writeSpoofViaCFPrefs: sync=%@ enabled=%@ lat=%.6f lon=%.6f",
-                    synced ? "OK" : "FAILED", enabled ? "YES" : "NO", lat, lon))
-        return synced
+    private func probeSimulationChannel() -> simloc_probe_t {
+        var p = simloc_probe_t()
+        simlocation_probe(&p)
+        return p
     }
 
-    @discardableResult
-    private func writeSpoofPlist(lat: Double, lon: Double, enabled: Bool) -> Bool {
-        let plistPath = "/private/var/mobile/Library/Preferences/com.apple.locationd.plist"
+    /// Turn a failure code into instructions rather than a mystery.
+    private func advice(for code: Int32, probe: simloc_probe_t) -> String {
+        switch code {
+        case SIMLOC_ERR_SERVICE_UNAVAILABLE:
+            if probe.ddi_mounted == 0 && probe.dservicehub_running == 0 {
+                return """
+                iOS has not registered com.apple.dt.simulatelocation, because no Developer Disk Image is mounted on this iPhone. That service is what makes CoreLocation report a simulated position, and nothing else can substitute for it.
 
-        let dict: NSDictionary = [
-            "SimulatedLatitude":        lat,
-            "SimulatedLongitude":       lon,
-            "SimulationEnabled":        enabled,
-            "LocationSimulatorEnabled": enabled
-        ]
-        guard let data = try? PropertyListSerialization.data(
-            fromPropertyList: dict, format: .binary, options: 0) else {
-            flog("writeSpoofPlist: serialization failed")
-            return false
-        }
+                Mount it once from a Mac with Xcode:
+                  1. Connect this iPhone and open Xcode.
+                  2. Window ▸ Devices and Simulators, select the iPhone.
+                  3. Wait for "Preparing device for development" to finish.
+                  4. Keep the cable in, then press the Spoof toggle here.
 
-        if exploitReady && vfs_isready() {
-            let tmp = NSTemporaryDirectory() + "lspoof_\(arc4random()).plist"
-            do {
-                try data.write(to: URL(fileURLWithPath: tmp))
-                let r = vfs_overwritefile(plistPath, tmp)
-                let ok = (r == 0)
-                flog(String(format: "writeSpoofPlist(VFS): r=%d (%@)", r, ok ? "OK" : "FAIL"))
-                try? FileManager.default.removeItem(atPath: tmp)
-                if ok { return true }
-            } catch {
-                flog("writeSpoofPlist(VFS): \(error.localizedDescription)")
+                After that the image stays mounted until the iPhone restarts, so later spoofs need no Mac.
+                """
             }
-        }
+            return """
+            lockdownd is reachable but refused to start com.apple.dt.simulatelocation.
 
-        do {
-            let dir = (plistPath as NSString).deletingLastPathComponent
-            try FileManager.default.createDirectory(atPath: dir,
-               withIntermediateDirectories: true, attributes: nil)
-            try data.write(to: URL(fileURLWithPath: plistPath), options: [.atomic])
-            return true
-        } catch {
-            flog("writeSpoofPlist: FAILED — \(error.localizedDescription)")
-            return false
-        }
-    }
+            Check Settings ▸ Privacy & Security ▸ Developer Mode is on. If it is, the mounted Developer Disk Image does not match this iOS build — mount it again from Xcode on a Mac.
+            """
 
-    private func restartLocationd(reason: String) {
-        flog("restartLocationd: \(reason)")
-        if crashproc("locationd") == 0 { return }
-        if let proc = procbyname("locationd") as? UInt64, proc != 0 {
-            let pid = pid_t(bitPattern: UInt32(ds_kread32(proc + UInt64(off_proc_p_pid))))
-            if pid > 1 { kill(pid, SIGKILL); return }
+        case SIMLOC_ERR_NO_LOCKDOWN:
+            return """
+            lockdownd is not reachable, so the sandbox escape did not take effect. Re-run the exploit on the Exploit tab and check the log for the sbx_escape() line.
+            """
+
+        case SIMLOC_ERR_HANDSHAKE:
+            return "Something answered on the lockdownd socket but it was not lockdownd. Reboot the iPhone and try again."
+
+        case SIMLOC_ERR_SERVICE_CONNECT:
+            return "lockdownd started the simulation service but nothing was listening on its port. Reboot the iPhone and re-mount the Developer Disk Image."
+
+        case SIMLOC_ERR_SEND:
+            return "The simulation service accepted the connection but not the coordinates. Reboot the iPhone and try again."
+
+        default:
+            return "Unexpected failure from the simulation service (code \(code))."
         }
-        restart_locationd_via_launchctl()
     }
 }
 
